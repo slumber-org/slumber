@@ -31,7 +31,7 @@ _DEPS: list[tuple[str, bool]] = [
 
 _DEP_DESCRIPTIONS: dict[str, str] = {
     "ezmsg": "data acquisition backbone",
-    "nicegui": "optional; participant UI (pip install slumber[nicegui] or uv sync --extra nicegui)",
+    "nicegui": "optional; participant UI (uv sync --extra nicegui)",
 }
 
 

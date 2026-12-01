@@ -28,7 +28,7 @@ if TYPE_CHECKING:
 
 _NICEGUI_INSTALL_HINT = (
     "ui.type 'gui' requires the NiceGUI optional dependency. "
-    "Install with: pip install 'slumber[nicegui]' (or uv sync --extra nicegui)."
+    "Install with: uv sync --extra nicegui."
 )
 
 
