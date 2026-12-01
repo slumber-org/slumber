@@ -87,13 +87,13 @@ class TestResolveSettings:
         assert resolved["content"] == str((tmp_path / "assets" / "intro.md").resolve())
 
     def test_absolute_path_unchanged(self, tmp_path: Path) -> None:
-        absolute = "/tmp/clock.jsonl"
+        absolute = (tmp_path / "clock.jsonl").resolve()
         resolved = resolve_settings(
-            {"path": absolute},
-            study_root=tmp_path,
+            {"path": str(absolute)},
+            study_root=tmp_path / "study",
             placeholders={},
         )
-        assert resolved["path"] == absolute
+        assert Path(resolved["path"]).resolve() == absolute
 
     def test_run_dir_left_when_missing_at_validate(self, tmp_path: Path) -> None:
         placeholders = study_root_placeholders(

@@ -20,14 +20,19 @@ _SLEEP_STUDY_DIR = PACKAGE_ROOT / "examples" / "sleep-study"
 class TestHeadlessDemoRun:
     """Run examples/demo headless and assert run artifacts."""
 
-    def test_headless_demo_exits_with_artifacts(self, runner: CliRunner) -> None:
+    def test_headless_demo_exits_with_artifacts(
+        self, runner: CliRunner, tmp_path: Path
+    ) -> None:
+        study_dir = tmp_path / "demo"
+        shutil.copytree(_DEMO_DIR, study_dir)
+
         result = runner.invoke(
             app,
             [
                 "study",
                 "run",
                 "--study-dir",
-                str(_DEMO_DIR),
+                str(study_dir),
                 "--condition",
                 "demo",
                 "--ui",
@@ -38,6 +43,7 @@ class TestHeadlessDemoRun:
         assert "Run complete:" in result.output
 
         run_dir = Path(result.output.strip().split("Run complete:")[-1].strip())
+        assert run_dir.parent == study_dir / "runs"
         assert run_dir.is_dir()
         assert (run_dir / "run.json").is_file()
         assert (run_dir / "clock.jsonl").is_file()

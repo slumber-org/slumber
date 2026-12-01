@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from multiprocessing import Process
+import time
+from multiprocessing import Event, Process
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -15,19 +16,23 @@ from slumber.schemas.condition import Pipeline, Unit
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
+    from multiprocessing.synchronize import Event as EventType
 
     from slumber.plugins.registry import PluginRegistry
     from slumber.schemas.condition import Condition
 
 _DEFAULT_TERMINATION_TIMEOUT_S = 5.0
+_DEFAULT_READY_TIMEOUT_S = 30.0
 
 
 class PipelineManager:
     """Start and stop pipelines by id for one condition run.
 
     Each ``start`` spawns a subprocess that builds the ezmsg graph and blocks
-    in ``ez.run``. ``stop`` terminates that process. Unit settings are
-    path-resolved (placeholders → study root) before the child is spawned.
+    in ``ez.run``. ``start`` waits until the child signals ready (unit
+    ``initialize`` finished) so callers do not race spawn/import latency on
+    Windows. ``stop`` terminates that process. Unit settings are path-resolved
+    (placeholders → study root) before the child is spawned.
     """
 
     def __init__(
@@ -38,6 +43,7 @@ class PipelineManager:
         placeholders: Mapping[str, str] | None = None,
         registry: PluginRegistry | None = None,
         termination_timeout: float = _DEFAULT_TERMINATION_TIMEOUT_S,
+        ready_timeout: float = _DEFAULT_READY_TIMEOUT_S,
     ) -> None:
         self._condition = condition
         self._study_root = study_root.resolve() if study_root is not None else None
@@ -46,6 +52,7 @@ class PipelineManager:
         )
         self._registry = registry
         self._termination_timeout = termination_timeout
+        self._ready_timeout = ready_timeout
         self._processes: dict[str, Process] = {}
 
     @property
@@ -101,14 +108,16 @@ class PipelineManager:
             (connection.output, connection.input) for connection in resolved.connections
         ]
 
+        ready = Event()
         process = Process(
             target=run_pipeline_payload,
-            args=(pipeline_id, units_payload, connections_payload),
+            args=(pipeline_id, units_payload, connections_payload, ready),
             name=f"pipeline-{pipeline_id}",
             daemon=True,
         )
         process.start()
         self._processes[pipeline_id] = process
+        self._wait_until_ready(pipeline_id, process, ready)
         logger.info(
             "Started pipeline {!r} (pid={}, {} unit(s))",
             pipeline_id,
@@ -149,6 +158,32 @@ class PipelineManager:
             units=resolved_units,
             connections=list(pipeline.connections),
         )
+
+    def _wait_until_ready(
+        self,
+        pipeline_id: str,
+        process: Process,
+        ready: EventType,
+    ) -> None:
+        """Block until the child sets *ready*, or fail if it dies / times out."""
+        deadline = time.monotonic() + self._ready_timeout
+        while not ready.is_set():
+            if not process.is_alive():
+                self._processes.pop(pipeline_id, None)
+                process.join(timeout=0)
+                raise RuntimeError(
+                    f"Pipeline {pipeline_id!r} exited before becoming ready "
+                    f"(exitcode={process.exitcode})."
+                )
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                self._processes.pop(pipeline_id, None)
+                self._terminate_process(pipeline_id, process)
+                raise RuntimeError(
+                    f"Pipeline {pipeline_id!r} did not become ready within "
+                    f"{self._ready_timeout:g}s (pid={process.pid})."
+                )
+            ready.wait(timeout=min(0.1, remaining))
 
     def _terminate_process(self, pipeline_id: str, process: Process) -> None:
         if not process.is_alive():
