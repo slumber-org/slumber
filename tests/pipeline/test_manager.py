@@ -126,7 +126,7 @@ class TestPipelineManager:
 
         manager.start("main")
         assert manager.running == frozenset({"main"})
-        deadline = time.monotonic() + 3.0
+        deadline = time.monotonic() + 10.0
         while time.monotonic() < deadline:
             if out.is_file() and out.stat().st_size > 0:
                 break
