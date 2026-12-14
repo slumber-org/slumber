@@ -17,7 +17,7 @@ Focus for the next public version — study-usable capabilities beyond the demo 
 
 ## Toward release
 
-- **Packaging** — publishable package
+- **Packaging** — first PyPI publish (deferred from 0.2; see [0.2 packaging](../design/0.2-passive-data-collection.md#packaging)); operator install / study deploy later
 - **Documentation** — complete for release
 - **Publication**
 
